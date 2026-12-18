@@ -1,5 +1,8 @@
 package se.jarvis.mobile
 
+import se.jarvis.core.AssistantActions
+import se.jarvis.core.ClaudeAssistant
+
 import android.content.Context
 import android.util.Log
 import com.google.android.gms.wearable.PutDataMapRequest

@@ -1,4 +1,4 @@
-package se.jarvis.mobile
+package se.jarvis.core
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
@@ -25,7 +25,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** What Claude can do on the phone besides answering. */
+/** What Claude can do on the phone besides answering. Reminders live on the phone. */
 interface AssistantActions {
     /** Returns a short result for Claude, such as the reminder's id and time. */
     fun createReminder(text: String, dueAt: String): String
@@ -34,7 +34,8 @@ interface AssistantActions {
 }
 
 /**
- * Answers questions from the watch with Claude, and lets Claude create and manage reminders.
+ * Answers questions with Claude. On the phone, [actions] lets Claude create and manage
+ * reminders; on the watch without the phone it is null and Claude only answers.
  *
  * Keeps a short conversation so follow-up questions work, and forgets it after [idleTimeout]
  * without a question. History is only ever appended to, which keeps Claude's earlier
@@ -42,7 +43,7 @@ interface AssistantActions {
  */
 class ClaudeAssistant(
     apiKey: String,
-    private val actions: AssistantActions,
+    private val actions: AssistantActions?,
     private val model: String = DEFAULT_MODEL,
     private val idleTimeout: Duration = Duration.ofMinutes(5),
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -71,7 +72,7 @@ class ClaudeAssistant(
             val response = try {
                 client.beta().messages().create(params(turn, now))
             } catch (e: UnauthorizedException) {
-                return "API-nyckeln fungerar inte. Kontrollera den i telefonappen."
+                return "API-nyckeln fungerar inte. Kontrollera att den är rätt inlagd."
             } catch (e: PaymentRequiredException) {
                 return "Kontot saknar krediter. Fyll på i Claude Console."
             } catch (e: RateLimitException) {
@@ -79,7 +80,7 @@ class ClaudeAssistant(
             } catch (e: AnthropicServiceException) {
                 return "Claude svarade med ett fel (${e.statusCode()}). Försök igen."
             } catch (e: AnthropicIoException) {
-                return "Ingen anslutning till Claude. Kontrollera telefonens internet."
+                return "Ingen anslutning till Claude. Kontrollera internetanslutningen."
             }
 
             if (response.stopReason().orElse(null) == BetaStopReason.REFUSAL) {
@@ -106,16 +107,23 @@ class ClaudeAssistant(
         // If Claude Opus 5.5 declines, the API retries on a suitable model instead of failing.
         .fallbacksDefault()
         .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-        .addTool(CREATE_REMINDER)
-        .addTool(LIST_REMINDERS)
-        .addTool(CANCEL_REMINDER)
+        .apply {
+            if (actions != null) {
+                addTool(CREATE_REMINDER)
+                addTool(LIST_REMINDERS)
+                addTool(CANCEL_REMINDER)
+            }
+        }
         .messages(messages)
         .build()
 
     private fun runTool(call: BetaToolUseBlock): BetaContentBlockParam {
         val input = runCatching { call._input().convert(Map::class.java) ?: emptyMap<String, Any?>() }.getOrDefault(emptyMap<String, Any?>())
+        val actions = actions
         val (result, isError) = try {
-            when (call.name()) {
+            when {
+                actions == null -> "Påminnelser kräver telefonen." to true
+                else -> when (call.name()) {
                 "create_reminder" -> actions.createReminder(
                     text = input["text"] as? String ?: error("text saknas"),
                     dueAt = input["due_at"] as? String ?: error("due_at saknas"),
@@ -124,7 +132,8 @@ class ClaudeAssistant(
                 "cancel_reminder" -> actions.cancelReminder(
                     (input["id"] as? Number)?.toLong() ?: error("id saknas"),
                 ) to false
-                else -> "Okänt verktyg: ${call.name()}" to true
+                    else -> "Okänt verktyg: ${call.name()}" to true
+                }
             }
         } catch (e: Exception) {
             "Fel: ${e.message}" to true
@@ -141,26 +150,32 @@ class ClaudeAssistant(
         val zone = clock.zone
         val readable = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.forLanguageTag("sv-SE")).withZone(zone).format(now)
         val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(zone).format(now)
-        return """
+        val intro = """
             Du är J.A.R.V.I.S, en personlig röstassistent som svarar via en smartklocka.
             Svaren läses upp och visas på en liten rund skärm, så:
             - Svara på svenska om inte användaren talar ett annat språk.
             - Håll svaren korta: oftast en till tre meningar. Ge mer bara om användaren ber om det.
             - Skriv vanlig text utan markdown, listor, rubriker eller emoji.
             - Frågan kommer från taligenkänning och kan innehålla felhörda ord; tolka den rimligt.
-
-            Påminnelser: när användaren ber dig påminna om något, använd create_reminder.
-            Saknas en tid helt, fråga kort när. "I morgon" utan klockslag betyder 09:00.
-            Bekräfta med dag och klockslag, till exempel "Okej, jag påminner dig i morgon kl. 9 om att ringa tandläkaren."
-            Använd list_reminders och cancel_reminder när användaren frågar om eller vill ta bort påminnelser.
-
-            Nu är det $readable ($iso, tidszon ${zone.id}).
         """.trimIndent()
+        val reminders = if (actions != null) REMINDER_GUIDE else NO_REMINDER_GUIDE
+        return "$intro\n\n$reminders\n\nNu är det $readable ($iso, tidszon ${zone.id})."
     }
 
     companion object {
         const val DEFAULT_MODEL = "claude-opus-5-5"
         private const val MAX_TOOL_ROUNDS = 5
+
+        private val REMINDER_GUIDE = """
+            Påminnelser: när användaren ber dig påminna om något, använd create_reminder.
+            Saknas en tid helt, fråga kort när. "I morgon" utan klockslag betyder 09:00.
+            Bekräfta med dag och klockslag, till exempel "Okej, jag påminner dig i morgon kl. 9 om att ringa tandläkaren."
+            Använd list_reminders och cancel_reminder när användaren frågar om eller vill ta bort påminnelser.
+        """.trimIndent()
+
+        private const val NO_REMINDER_GUIDE =
+            "Klockan är just nu inte ansluten till telefonen, så du kan inte skapa eller visa påminnelser. " +
+                "Ber användaren om en påminnelse, säg kort att det fungerar när telefonen är i närheten."
 
         private fun schema(properties: Map<String, Any>, required: List<String>) = BetaTool.InputSchema.builder()
             .properties(

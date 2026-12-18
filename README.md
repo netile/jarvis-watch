@@ -38,6 +38,14 @@ Rendered from the real UI code with Robolectric (`./gradlew :wear:testDebugUnitT
 
 **Wake word:** turn on "Okay Jarvis" on the watch's home screen. A microphone foreground service runs openWakeWord's models on the watch (LiteRT, ~3.7 MB of models in `wear/src/main/assets/wakeword/`). When it hears the phrase, the watch buzzes, listens for your question, asks the phone, reads the answer aloud and shows it as a notification, then listens again. Android only lets it start while the app is open, so after restarting the watch open J.A.R.V.I.S once. It uses the "hey jarvis" model, which in tests with synthetic voices fires just as strongly on "okay jarvis"; real voices and accents still need testing. Adjust `WakeWordService.THRESHOLD` if it triggers by mistake or misses you. The model is CC BY-NC-SA 4.0 (personal use only).
 
+**Without the phone:** if the phone is out of reach and a Claude API key is saved on the watch, the watch asks Claude itself over Wi-Fi. It answers questions but cannot make reminders (they live on the phone). Save the key from the computer, with the watch connected over adb:
+
+```
+adb shell am broadcast -n se.jarvis.assistant/se.jarvis.wear.ApiKeyReceiver -a se.jarvis.SET_API_KEY --es key sk-ant-DIN-NYCKEL
+```
+
+The answer should say `data="API-nyckeln är sparad på klockan."`. Send it without `--es key ...` to remove the key. Only adb can send this (the receiver requires the `DUMP` permission). The key is stored encrypted with the Android Keystore.
+
 If Claude declines a question, the request falls back to another model automatically (server-side fallbacks).
 
 ## Build and install (Windows)

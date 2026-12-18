@@ -27,7 +27,7 @@ object AnswerBoard {
 }
 
 class AskViewModel(application: Application) : AndroidViewModel(application) {
-    private val phone = PhoneLink(application)
+    private val answerer = Answerer(application)
     private val speaker = Speaker(application)
 
     private val _state = AnswerBoard.state
@@ -44,7 +44,7 @@ class AskViewModel(application: Application) : AndroidViewModel(application) {
         speaker.stop()
         _state.value = AskState.Thinking(question)
         viewModelScope.launch {
-            val response = phone.ask(question)
+            val response = answerer.ask(question)
             _state.value = AskState.Answered(question, response.text, response.error)
             if (speakAnswers) speaker.speak(response.text)
         }

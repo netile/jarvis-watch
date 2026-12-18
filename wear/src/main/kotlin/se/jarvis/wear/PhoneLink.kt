@@ -18,12 +18,18 @@ class PhoneLink(context: Context) {
     private val capabilityClient = Wearable.getCapabilityClient(context)
     private val messageClient = Wearable.getMessageClient(context)
 
-    suspend fun ask(question: String): AskResponse {
-        val phone = capabilityClient
+    suspend fun isReachable(): Boolean = findPhone() != null
+
+    private suspend fun findPhone() = runCatching {
+        capabilityClient
             .getCapability(Paths.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE)
             .await()
             .nodes
             .firstOrNull()
+    }.getOrNull()
+
+    suspend fun ask(question: String): AskResponse {
+        val phone = findPhone()
             ?: return AskResponse("", "Hittar inte telefonen. Är J.A.R.V.I.S installerad där och i närheten?", error = true)
 
         val request = AskRequest(id = UUID.randomUUID().toString(), text = question)

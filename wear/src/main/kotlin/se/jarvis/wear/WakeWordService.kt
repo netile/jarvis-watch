@@ -50,14 +50,14 @@ class WakeWordService : Service() {
     private var listenJob: Job? = null
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var phone: PhoneLink
+    private lateinit var answerer: Answerer
     private lateinit var speaker: Speaker
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        phone = PhoneLink(this)
+        answerer = Answerer(this)
         speaker = Speaker(this)
         createChannels()
     }
@@ -262,11 +262,11 @@ class WakeWordService : Service() {
     }
 
     private fun answer(question: String) {
-        Log.i(TAG, "Asking the phone")
+        Log.i(TAG, "Asking")
         updateOngoing("Tänker…")
         AnswerBoard.state.value = AskState.Thinking(question)
         scope.launch {
-            val response = phone.ask(question)
+            val response = answerer.ask(question)
             Log.i(TAG, "Answer ready (error=${response.error}): ${response.text}")
             AnswerBoard.state.value = AskState.Answered(question, response.text, response.error)
             showAnswer(question, response.text)
