@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,9 +17,11 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
@@ -47,6 +50,7 @@ class WakeWordService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var listenJob: Job? = null
     private var recognizer: SpeechRecognizer? = null
+    private var audioJob: Job? = null
     private lateinit var phone: PhoneLink
     private lateinit var speaker: Speaker
 
@@ -168,39 +172,68 @@ class WakeWordService : Service() {
         listenForQuestion()
     }
 
+    /** One way of recognising the question: which service, and whether we feed it our own audio. */
+    private data class Attempt(val service: ComponentName?, val feedAudio: Boolean)
+
     private fun listenForQuestion() {
-        // Try the watch's normal speech service first, then the on-device one. Galaxy watches
-        // do not always have both, and either may lack Swedish.
-        val candidates = buildList {
-            if (SpeechRecognizer.isRecognitionAvailable(this@WakeWordService)) add(false)
-            if (SpeechRecognizer.isOnDeviceRecognitionAvailable(this@WakeWordService)) add(true)
+        // The "Fråga" button works through the watch's speech screen, so prefer the recognition
+        // service from the same app as that screen, and feed it audio we record ourselves.
+        val screenPackage = packageManager.resolveActivity(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0)
+            ?.activityInfo?.packageName
+        val services = packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+        Log.i(TAG, "Speech screen: $screenPackage; recognition services: ${services.joinToString { it.flattenToShortString() }}")
+
+        val preferred = services.firstOrNull { it.packageName == screenPackage } ?: services.firstOrNull()
+        val attempts = buildList {
+            add(Attempt(preferred, feedAudio = true))
+            add(Attempt(null, feedAudio = false))
         }
-        Log.i(TAG, "Speech recognizers available: normal=${false in candidates} onDevice=${true in candidates}")
-        if (candidates.isEmpty()) {
+        if (services.isEmpty() && !SpeechRecognizer.isRecognitionAvailable(this)) {
             fail("Klockan har ingen taligenkänning som appen kan använda.")
             return
         }
-        listenWith(candidates, 0)
+        listenWith(attempts, 0)
     }
 
-    private fun listenWith(candidates: List<Boolean>, index: Int) {
+    private fun listenWith(attempts: List<Attempt>, index: Int) {
         recognizer?.destroy()
-        val onDevice = candidates[index]
-        val sr = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
+        audioJob?.cancel()
+        val attempt = attempts[index]
+        Log.i(TAG, "Listening for the question: $attempt")
+        val sr = if (attempt.service != null) {
+            SpeechRecognizer.createSpeechRecognizer(this, attempt.service)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(this)
+        }
         recognizer = sr
+        var finished = false
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
+                if (finished) return
+                finished = true
+                audioJob?.cancel()
                 val question = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 Log.i(TAG, "Heard question: \"$question\"")
                 if (question.isNullOrBlank()) fail("Jag hörde ingen fråga.") else answer(question)
             }
 
             override fun onError(error: Int) {
-                Log.w(TAG, "Speech recognition error $error (onDevice=$onDevice)")
+                if (finished) return
+                finished = true
+                audioJob?.cancel()
+                Log.w(TAG, "Speech recognition error $error with $attempt")
                 when {
+                    index + 1 < attempts.size && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH) {
+                            // The user already spoke: ask them to say it again for the next method.
+                            speaker.speak("Säg det igen.") { listenWith(attempts, index + 1) }
+                        } else {
+                            listenWith(attempts, index + 1)
+                        }
+                    }
                     error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
                         fail("Jag hörde ingen fråga.")
-                    index + 1 < candidates.size -> listenWith(candidates, index + 1)
                     error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
                         fail("Svensk taligenkänning saknas på klockan (fel $error).")
                     error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
@@ -216,18 +249,38 @@ class WakeWordService : Service() {
             override fun onBeginningOfSpeech() {
                 Log.i(TAG, "Speech started")
             }
+
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        sr.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "sv-SE")
-                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName),
-        )
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "sv-SE")
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        if (attempt.feedAudio) {
+            val (readSide, writeSide) = ParcelFileDescriptor.createPipe()
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, readSide)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, QuestionAudio.SAMPLE_RATE)
+            sr.startListening(intent)
+            readSide.close() // The recognizer has its own copy now.
+            audioJob = scope.launch(Dispatchers.IO) {
+                try {
+                    QuestionAudio.stream(writeSide)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Recording the question failed", e)
+                }
+            }
+        } else {
+            sr.startListening(intent)
+        }
     }
 
     /** Tells the user what went wrong, out loud and as a notification, then listens for the wake word again. */
