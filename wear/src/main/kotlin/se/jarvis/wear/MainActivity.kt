@@ -26,6 +26,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // "Okay Jarvis" opens the app to show the answer, also when the screen is off.
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         setContent { WatchApp() }
     }
 }

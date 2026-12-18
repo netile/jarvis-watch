@@ -34,13 +34,19 @@ class Speaker(context: Context) {
             tts.setLanguage(Locale.getDefault())
         }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String) {}
+            override fun onStart(utteranceId: String) {
+                Log.i(TAG, "Speaking")
+            }
             override fun onDone(utteranceId: String) = finish(utteranceId)
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String) = finish(utteranceId)
-            override fun onError(utteranceId: String, errorCode: Int) = finish(utteranceId)
+            override fun onError(utteranceId: String, errorCode: Int) {
+                Log.w(TAG, "Speaking failed: $errorCode")
+                finish(utteranceId)
+            }
         })
+        Log.i(TAG, "Text-to-speech ready, voice ${tts.voice?.locale}")
         ready = true
         pending?.let { (text, done) -> pending = null; speak(text, done) }
     }
@@ -52,6 +58,7 @@ class Speaker(context: Context) {
     /** Speaks [text], then calls [onDone] on the main thread (also if speaking fails). */
     fun speak(text: String, onDone: () -> Unit = {}) {
         if (!ready) {
+            Log.i(TAG, "Text-to-speech not ready yet; waiting")
             pending?.second?.invoke()
             pending = text to onDone
             // If the engine never comes up, do not leave the caller waiting.

@@ -13,15 +13,24 @@ import se.jarvis.core.Reminder
 
 sealed interface AskState {
     data object Idle : AskState
+    data object Listening : AskState
     data class Thinking(val question: String) : AskState
     data class Answered(val question: String, val answer: String, val error: Boolean) : AskState
+}
+
+/**
+ * The latest question and answer, shared by the "Fråga" button and the "Okay Jarvis" service so
+ * that an answer heard by voice also shows in the app.
+ */
+object AnswerBoard {
+    val state = MutableStateFlow<AskState>(AskState.Idle)
 }
 
 class AskViewModel(application: Application) : AndroidViewModel(application) {
     private val phone = PhoneLink(application)
     private val speaker = Speaker(application)
 
-    private val _state = MutableStateFlow<AskState>(AskState.Idle)
+    private val _state = AnswerBoard.state
     val state: StateFlow<AskState> = _state
 
     val reminders: StateFlow<List<Reminder>> = WatchReminders(application).updates()

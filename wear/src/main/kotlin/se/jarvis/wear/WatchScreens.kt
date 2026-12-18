@@ -62,6 +62,17 @@ fun AskScreen(
                     }
                 }
 
+                AskState.Listening -> {
+                    item {
+                        Text(
+                            "Jag lyssnar…",
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, start = 16.dp, end = 16.dp),
+                        )
+                    }
+                    item { CircularProgressIndicator(modifier = Modifier.padding(top = 16.dp).size(56.dp)) }
+                }
+
                 is AskState.Thinking -> {
                     item {
                         Text(

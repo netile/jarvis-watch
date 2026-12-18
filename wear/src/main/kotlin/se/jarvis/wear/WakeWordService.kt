@@ -168,8 +168,22 @@ class WakeWordService : Service() {
         Log.i(TAG, "Wake word heard")
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
         updateOngoing("Jag lyssnar…")
+        AnswerBoard.state.value = AskState.Listening
+        openApp()
         listenForQuestion()
     }
+
+    /** Brings the app to the screen. Android may block this while the app is in the background. */
+    private fun openApp() {
+        try {
+            startActivity(appIntent())
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not open the app", e)
+        }
+    }
+
+    private fun appIntent() = Intent(this, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
     private fun listenForQuestion(retriesLeft: Int = 1) {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -242,6 +256,7 @@ class WakeWordService : Service() {
     private fun fail(message: String) {
         Log.i(TAG, "Telling the user: $message")
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 60, 80, 60), -1))
+        AnswerBoard.state.value = AskState.Answered("Okay Jarvis", message, error = true)
         showAnswer("J.A.R.V.I.S", message)
         speaker.speak(message) { backToWakeWord() }
     }
@@ -249,9 +264,11 @@ class WakeWordService : Service() {
     private fun answer(question: String) {
         Log.i(TAG, "Asking the phone")
         updateOngoing("Tänker…")
+        AnswerBoard.state.value = AskState.Thinking(question)
         scope.launch {
             val response = phone.ask(question)
-            Log.i(TAG, "Answer ready (error=${response.error})")
+            Log.i(TAG, "Answer ready (error=${response.error}): ${response.text}")
+            AnswerBoard.state.value = AskState.Answered(question, response.text, response.error)
             showAnswer(question, response.text)
             // Listen again only after the answer is spoken, so the watch does not hear itself.
             speaker.speak(response.text) { backToWakeWord() }
@@ -268,14 +285,21 @@ class WakeWordService : Service() {
             Log.w(TAG, "Notifications not allowed; cannot show: $answer")
             return
         }
+        val open = PendingIntent.getActivity(this, 2, appIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(this, ANSWER_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(question)
             .setContentText(answer)
             .setStyle(NotificationCompat.BigTextStyle().bigText(answer))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            // Opens the app on screen when the watch allows it; otherwise it pops up as an alert.
+            .setFullScreenIntent(open, true)
             .setAutoCancel(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(ANSWER_ID, notification)
+        Log.i(TAG, "Answer shown as notification")
     }
 
     private fun updateOngoing(text: String) {
@@ -301,13 +325,15 @@ class WakeWordService : Service() {
     private fun createChannels() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(ONGOING_CHANNEL, "Lyssnar", NotificationManager.IMPORTANCE_LOW))
-        manager.createNotificationChannel(NotificationChannel(ANSWER_CHANNEL, "Svar", NotificationManager.IMPORTANCE_DEFAULT))
+        // The old answer channel was too quiet to notice; a channel's importance cannot be raised later.
+        manager.deleteNotificationChannel("answers")
+        manager.createNotificationChannel(NotificationChannel(ANSWER_CHANNEL, "Svar", NotificationManager.IMPORTANCE_HIGH))
     }
 
     companion object {
         private const val TAG = "JarvisWakeWord"
         private const val ONGOING_CHANNEL = "listening"
-        private const val ANSWER_CHANNEL = "answers"
+        private const val ANSWER_CHANNEL = "answers_alert"
         private const val ONGOING_ID = 1
         private const val ANSWER_ID = 2
         private const val ACTION_STOP = "se.jarvis.wear.STOP_WAKE_WORD"
