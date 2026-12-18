@@ -10,5 +10,5 @@ loads it and a 1-sample input cannot be prepared. Scores are identical to the or
 
 J.A.R.V.I.S uses them for personal, non-commercial use.
 
-"Ja sir?" (res/raw/ja_sir.pcm) was generated with Piper TTS using the British English voice
-en_GB-alan-medium (Mycroft AI, all rights reserved; fine for this private personal app, do not publish or sell), slowed down and pitched down slightly.
+"Ja sir?" (res/raw/ja_sir.pcm) was generated with Kokoro-82M (Apache License 2.0, hexgrad/Kokoro-82M)
+using the British English voice bm_george, at 0.85x speed.
