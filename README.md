@@ -13,9 +13,18 @@ Plan and architecture: see the project doc "J.A.R.V.I.S watch assistant: archite
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | Ask a question from the watch | Builds; not yet tested on devices |
-| 2 | Reminders | Not started |
+| 2 | Reminders: say "påminn mig…", alert on phone and watch, list on both | Builds; not yet tested on devices |
 | 3 | Conversation transcription synced to the phone | Not started |
 | 4 | Polish (tile, search, settings) | Not started |
+
+## Screenshots
+
+Rendered from the real UI code with Robolectric (`./gradlew :wear:testDebugUnitTest :mobile:testDebugUnitTest -Proborazzi.record=true`).
+
+| Watch | | Phone |
+| --- | --- | --- |
+| ![Home](wear/screenshots/watch-1-home.png) | ![Answer](wear/screenshots/watch-3-answer.png) | ![Phone](mobile/screenshots/phone-1-home.png) |
+| ![Thinking](wear/screenshots/watch-2-thinking.png) | ![Reminders](wear/screenshots/watch-4-reminders.png) | |
 
 ## How it works
 
@@ -23,6 +32,8 @@ Plan and architecture: see the project doc "J.A.R.V.I.S watch assistant: archite
 2. It sends the text to the phone over the Wearable Data Layer (`/jarvis/ask`).
 3. The phone calls the Claude API (`claude-opus-5-5`, low effort, short Swedish answers) and keeps the conversation for 5 minutes so follow-up questions work.
 4. The answer goes back to the watch (`/jarvis/answer`), is shown, and is read aloud with the watch's Swedish voice if installed.
+
+**Reminders:** say for example "påminn mig i morgon kl. 9 att ringa tandläkaren". Claude calls a `create_reminder` tool, the phone stores it and sets an exact alarm, and the notification (with a "Klar" button) is mirrored to the watch. Claude can also list and cancel reminders. The watch's "Påminnelser" screen shows upcoming ones, synced from the phone.
 
 If Claude declines a question, the request falls back to another model automatically (server-side fallbacks).
 

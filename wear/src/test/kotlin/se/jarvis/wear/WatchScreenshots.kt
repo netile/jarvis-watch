@@ -1,0 +1,57 @@
+package se.jarvis.wear
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import se.jarvis.core.Reminder
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** Renders the watch screens at Galaxy Watch Ultra size (480 x 480 px, round). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w227dp-h227dp-round-watch-xhdpi")
+class WatchScreenshots {
+    @get:Rule val compose = createComposeRule()
+
+    private val zone = ZoneId.of("Europe/Stockholm")
+
+    private fun shoot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        compose.setContent { WatchTheme(content) }
+        compose.onRoot().captureRoboImage("screenshots/watch-$name.png")
+    }
+
+    @Test fun home() = shoot("1-home") { AskScreen(AskState.Idle, onAsk = {}, onShowReminders = {}) }
+
+    @Test fun thinking() = shoot("2-thinking") { AskScreen(AskState.Thinking("Hur långt är det till månen?"), onAsk = {}, onShowReminders = {}) }
+
+    @Test fun answer() = shoot("3-answer") {
+        AskScreen(
+            AskState.Answered(
+                question = "Hur långt är det till månen?",
+                answer = "I genomsnitt ungefär 384 000 kilometer.",
+                error = false,
+            ),
+            onAsk = {},
+            onShowReminders = {},
+        )
+    }
+
+    @Test fun reminders() = shoot("4-reminders") {
+        RemindersScreen(
+            reminders = listOf(
+                Reminder(1, "Ring tandläkaren", ZonedDateTime.of(2026, 12, 19, 9, 0, 0, 0, zone).toInstant().toEpochMilli()),
+                Reminder(2, "Hämta paketet", ZonedDateTime.of(2026, 12, 19, 16, 30, 0, 0, zone).toInstant().toEpochMilli()),
+            ),
+            zone = zone,
+        )
+    }
+}
+
+private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onRoot() =
+    onNode(androidx.compose.ui.test.isRoot())

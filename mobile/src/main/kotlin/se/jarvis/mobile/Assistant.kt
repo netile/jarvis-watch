@@ -10,7 +10,7 @@ object Assistant {
     fun get(context: Context): ClaudeAssistant? {
         val key = ApiKeyStore(context.applicationContext).get() ?: return null
         cached?.let { (cachedKey, assistant) -> if (cachedKey == key) return assistant }
-        return ClaudeAssistant(apiKey = key).also { cached = key to it }
+        return ClaudeAssistant(apiKey = key, actions = ReminderRepository.get(context).actions()).also { cached = key to it }
     }
 
     @Synchronized

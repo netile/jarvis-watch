@@ -16,3 +16,11 @@ class WireTest {
         assertEquals(response, Wire.decodeResponse(Wire.encode(response)))
     }
 }
+
+class ReminderWireTest {
+    @Test
+    fun remindersRoundTrip() {
+        val reminders = listOf(Reminder(1, "Ring tandläkaren", 1_766_044_800_000), Reminder(2, "Köp mjölk", 1_766_048_400_000, done = true))
+        assertEquals(reminders, ReminderWire.decode(ReminderWire.encode(reminders)))
+    }
+}

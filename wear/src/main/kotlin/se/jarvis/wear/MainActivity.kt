@@ -5,42 +5,30 @@ import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.CircularProgressIndicator
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.Text
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                AppScaffold {
-                    AskScreen()
-                }
-            }
-        }
+        setContent { WatchApp() }
     }
 }
 
 @Composable
-private fun AskScreen(viewModel: AskViewModel = viewModel()) {
+private fun WatchApp(viewModel: AskViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val listState = rememberTransformingLazyColumnState()
+    val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    var showReminders by rememberSaveable { mutableStateOf(false) }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -60,45 +48,12 @@ private fun AskScreen(viewModel: AskViewModel = viewModel()) {
         )
     }
 
-    ScreenScaffold(scrollState = listState) { contentPadding ->
-        TransformingLazyColumn(state = listState, contentPadding = contentPadding) {
-            when (val s = state) {
-                AskState.Idle -> {
-                    item { Text("J.A.R.V.I.S", style = MaterialTheme.typography.titleMedium) }
-                    item {
-                        Button(onClick = startListening, modifier = Modifier.fillMaxWidth()) {
-                            Text("Fråga")
-                        }
-                    }
-                }
-
-                is AskState.Thinking -> {
-                    item { Text(s.question, textAlign = TextAlign.Center) }
-                    item { CircularProgressIndicator() }
-                }
-
-                is AskState.Answered -> {
-                    item {
-                        Text(
-                            s.question,
-                            style = MaterialTheme.typography.labelSmall,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    item {
-                        Text(
-                            s.answer,
-                            color = if (s.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    item {
-                        Button(onClick = startListening, modifier = Modifier.fillMaxWidth()) {
-                            Text("Fråga igen")
-                        }
-                    }
-                }
-            }
+    BackHandler(enabled = showReminders) { showReminders = false }
+    WatchTheme {
+        if (showReminders) {
+            RemindersScreen(reminders = reminders)
+        } else {
+            AskScreen(state = state, onAsk = startListening, onShowReminders = { showReminders = true })
         }
     }
 }

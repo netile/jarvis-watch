@@ -4,8 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import se.jarvis.core.Reminder
 
 sealed interface AskState {
     data object Idle : AskState
@@ -19,6 +23,10 @@ class AskViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow<AskState>(AskState.Idle)
     val state: StateFlow<AskState> = _state
+
+    val reminders: StateFlow<List<Reminder>> = WatchReminders(application).updates()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     var speakAnswers: Boolean = true
 

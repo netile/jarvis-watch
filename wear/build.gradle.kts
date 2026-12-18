@@ -26,6 +26,17 @@ android {
 
     buildFeatures { compose = true }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // Screenshot tests write PNGs to <module>/screenshots/ when run with -Proborazzi.record=true.
+            all { test ->
+                test.systemProperty("roborazzi.test.record", (project.findProperty("roborazzi.record") ?: "false").toString())
+                test.systemProperty("roborazzi.output.dir", project.file("screenshots").absolutePath)
+            }
+        }
+    }
+
     packaging {
         resources.excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module")
     }
@@ -39,4 +50,11 @@ dependencies {
     implementation(libs.wear.compose.foundation)
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
