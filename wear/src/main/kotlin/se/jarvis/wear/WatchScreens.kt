@@ -195,7 +195,7 @@ private fun HomeScreen(
 }
 
 /**
- * "Ja sir?" in the middle of a HUD: a ring of light bars that pulse with your voice, rotating
+ * "Yes, sir?" in the middle of a HUD: a ring of light bars that pulse with your voice, rotating
  * tick rings, and a twin waveform through the centre.
  */
 @Composable
@@ -208,7 +208,7 @@ private fun ListeningScreen(level: Float) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) { drawVoiceHud(t, 0.2f + 0.8f * smooth) }
         Text(
-            "Ja sir?",
+            "Yes, sir?",
             color = Color.White,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,

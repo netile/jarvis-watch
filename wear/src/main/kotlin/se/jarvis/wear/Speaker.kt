@@ -77,7 +77,7 @@ class Speaker(context: Context) {
     }
 
     /**
-     * Plays a recorded clip (raw 16-bit mono PCM at 22.05 kHz, such as "Ja sir?"), then calls
+     * Plays a recorded clip (raw 16-bit mono PCM at 22.05 kHz, such as "Yes, sir?"), then calls
      * [onDone] on the main thread. The clip is played straight to the speaker with AudioTrack,
      * so it needs neither a decoder nor a text-to-speech voice on the watch.
      */
