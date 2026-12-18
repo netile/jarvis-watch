@@ -166,19 +166,50 @@ class WakeWordService : Service() {
     }
 
     private fun listenForQuestion() {
-        val sr = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+        // Try the watch's normal speech service first, then the on-device one. Galaxy watches
+        // do not always have both, and either may lack Swedish.
+        val candidates = buildList {
+            if (SpeechRecognizer.isRecognitionAvailable(this@WakeWordService)) add(false)
+            if (SpeechRecognizer.isOnDeviceRecognitionAvailable(this@WakeWordService)) add(true)
+        }
+        Log.i(TAG, "Speech recognizers available: normal=${false in candidates} onDevice=${true in candidates}")
+        if (candidates.isEmpty()) {
+            fail("Klockan har ingen taligenkänning som appen kan använda.")
+            return
+        }
+        listenWith(candidates, 0)
+    }
+
+    private fun listenWith(candidates: List<Boolean>, index: Int) {
+        recognizer?.destroy()
+        val onDevice = candidates[index]
+        val sr = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = sr
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 val question = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (question.isNullOrBlank()) backToWakeWord() else answer(question)
+                Log.i(TAG, "Heard question: ${question?.length ?: 0} characters")
+                if (question.isNullOrBlank()) fail("Jag hörde ingen fråga.") else answer(question)
             }
 
             override fun onError(error: Int) {
-                Log.i(TAG, "Speech recognition ended without a question: $error")
-                backToWakeWord()
+                Log.w(TAG, "Speech recognition error $error (onDevice=$onDevice)")
+                when {
+                    error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                        fail("Jag hörde ingen fråga.")
+                    index + 1 < candidates.size -> listenWith(candidates, index + 1)
+                    error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                        fail("Svensk taligenkänning saknas på klockan (fel $error).")
+                    error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                        fail("Appen får inte använda mikrofonen (fel $error).")
+                    else -> fail("Taligenkänningen fungerade inte (fel $error).")
+                }
             }
 
-            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onReadyForSpeech(params: Bundle?) {
+                updateOngoing("Jag lyssnar…")
+            }
+
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -189,8 +220,16 @@ class WakeWordService : Service() {
         sr.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "sv-SE"),
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "sv-SE")
+                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName),
         )
+    }
+
+    /** Tells the user what went wrong, out loud and as a notification, then listens for the wake word again. */
+    private fun fail(message: String) {
+        showAnswer("J.A.R.V.I.S", message)
+        speaker.speak(message)
+        backToWakeWord()
     }
 
     private fun answer(question: String) {
