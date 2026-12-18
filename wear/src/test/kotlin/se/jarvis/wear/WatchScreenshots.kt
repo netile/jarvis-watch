@@ -2,6 +2,8 @@ package se.jarvis.wear
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,7 +30,20 @@ class WatchScreenshots {
 
     @Test fun home() = shoot("1-home") { AskScreen(AskState.Idle, onAsk = {}, onShowReminders = {}, wakeWordOn = true) }
 
-    @Test fun thinking() = shoot("2-thinking") { AskScreen(AskState.Thinking("Hur långt är det till månen?"), onAsk = {}, onShowReminders = {}) }
+    @Test fun listening() = shoot("2-listening") { AskScreen(AskState.Listening, onAsk = {}, onShowReminders = {}, level = 0.8f) }
+
+    @Test fun options() {
+        compose.setContent {
+            WatchTheme {
+                AskScreen(AskState.Idle, onAsk = {}, onShowReminders = {}, wakeWordOn = true)
+            }
+        }
+        compose.onRoot().performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/watch-1b-options.png")
+    }
+
+    @Test fun thinking() = shoot("2b-thinking") { AskScreen(AskState.Thinking("Hur långt är det till månen?"), onAsk = {}, onShowReminders = {}) }
 
     @Test fun answer() = shoot("3-answer") {
         AskScreen(

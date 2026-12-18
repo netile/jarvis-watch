@@ -25,7 +25,7 @@ Rendered from the real UI code with Robolectric (`./gradlew :wear:testDebugUnitT
 | Watch | | Phone |
 | --- | --- | --- |
 | ![Home](wear/screenshots/watch-1-home.png) | ![Answer](wear/screenshots/watch-3-answer.png) | ![Phone](mobile/screenshots/phone-1-home.png) |
-| ![Thinking](wear/screenshots/watch-2-thinking.png) | ![Reminders](wear/screenshots/watch-4-reminders.png) | |
+| ![Thinking](wear/screenshots/watch-2-listening.png) | ![Reminders](wear/screenshots/watch-4-reminders.png) | |
 
 ## How it works
 

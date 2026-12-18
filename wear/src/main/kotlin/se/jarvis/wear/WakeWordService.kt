@@ -169,8 +169,11 @@ class WakeWordService : Service() {
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
         updateOngoing("Jag lyssnar…")
         AnswerBoard.state.value = AskState.Listening
+        AnswerBoard.level.value = 0f
         openApp()
-        listenForQuestion()
+        // Answer like the real Jarvis, then listen. Listening starts only after speaking,
+        // so the watch does not hear itself.
+        speaker.speak("Ja sir?") { listenForQuestion() }
     }
 
     /** Brings the app to the screen. Android may block this while the app is in the background. */
@@ -205,6 +208,7 @@ class WakeWordService : Service() {
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 if (finished) return
+                AnswerBoard.level.value = 0f
                 release()
                 val question = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 Log.i(TAG, "Heard question: \"$question\"")
@@ -238,7 +242,10 @@ class WakeWordService : Service() {
                 Log.i(TAG, "Speech started")
             }
 
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) {
+                // Roughly -2 dB (silence) to 10 dB (speech).
+                AnswerBoard.level.value = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+            }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onPartialResults(partialResults: Bundle?) {}

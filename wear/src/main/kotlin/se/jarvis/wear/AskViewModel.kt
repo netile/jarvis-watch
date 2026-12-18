@@ -24,6 +24,9 @@ sealed interface AskState {
  */
 object AnswerBoard {
     val state = MutableStateFlow<AskState>(AskState.Idle)
+
+    /** Microphone loudness while listening, 0 (quiet) to 1 (loud), for the voice animation. */
+    val level = MutableStateFlow(0f)
 }
 
 class AskViewModel(application: Application) : AndroidViewModel(application) {
@@ -32,6 +35,7 @@ class AskViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _state = AnswerBoard.state
     val state: StateFlow<AskState> = _state
+    val level: StateFlow<Float> = AnswerBoard.level
 
     val reminders: StateFlow<List<Reminder>> = WatchReminders(application).updates()
         .catch { emit(emptyList()) }

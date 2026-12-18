@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun WatchApp(viewModel: AskViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val level by viewModel.level.collectAsStateWithLifecycle()
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     var showReminders by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -94,6 +95,7 @@ private fun WatchApp(viewModel: AskViewModel = viewModel()) {
                 onShowReminders = { showReminders = true },
                 wakeWordOn = wakeWordOn,
                 onWakeWordChange = onWakeWordChange,
+                level = level,
             )
         }
     }
