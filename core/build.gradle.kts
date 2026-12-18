@@ -14,7 +14,5 @@ kotlin {
 
 dependencies {
     api(libs.kotlinx.serialization.json)
-    // Claude is asked from the phone, or straight from the watch when the phone is away.
-    api(libs.anthropic.java)
     testImplementation(libs.junit)
 }

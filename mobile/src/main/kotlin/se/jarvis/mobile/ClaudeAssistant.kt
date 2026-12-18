@@ -1,4 +1,6 @@
-package se.jarvis.core
+package se.jarvis.mobile
+
+import se.jarvis.core.AssistantPrompt
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
@@ -21,9 +23,6 @@ import com.anthropic.models.beta.messages.MessageCreateParams
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** What Claude can do on the phone besides answering. Reminders live on the phone. */
 interface AssistantActions {
@@ -146,36 +145,12 @@ class ClaudeAssistant(
     private fun textOf(message: BetaMessage): String =
         message.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("\n").trim()
 
-    private fun systemPrompt(now: Instant): String {
-        val zone = clock.zone
-        val readable = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.forLanguageTag("sv-SE")).withZone(zone).format(now)
-        val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(zone).format(now)
-        val intro = """
-            Du är J.A.R.V.I.S, en personlig röstassistent som svarar via en smartklocka.
-            Svaren läses upp och visas på en liten rund skärm, så:
-            - Svara på svenska om inte användaren talar ett annat språk.
-            - Håll svaren korta: oftast en till tre meningar. Ge mer bara om användaren ber om det.
-            - Skriv vanlig text utan markdown, listor, rubriker eller emoji.
-            - Frågan kommer från taligenkänning och kan innehålla felhörda ord; tolka den rimligt.
-        """.trimIndent()
-        val reminders = if (actions != null) REMINDER_GUIDE else NO_REMINDER_GUIDE
-        return "$intro\n\n$reminders\n\nNu är det $readable ($iso, tidszon ${zone.id})."
-    }
+    private fun systemPrompt(now: Instant): String =
+        AssistantPrompt.build(now, clock.zone, withReminders = actions != null)
 
     companion object {
-        const val DEFAULT_MODEL = "claude-opus-5-5"
+        const val DEFAULT_MODEL = AssistantPrompt.MODEL
         private const val MAX_TOOL_ROUNDS = 5
-
-        private val REMINDER_GUIDE = """
-            Påminnelser: när användaren ber dig påminna om något, använd create_reminder.
-            Saknas en tid helt, fråga kort när. "I morgon" utan klockslag betyder 09:00.
-            Bekräfta med dag och klockslag, till exempel "Okej, jag påminner dig i morgon kl. 9 om att ringa tandläkaren."
-            Använd list_reminders och cancel_reminder när användaren frågar om eller vill ta bort påminnelser.
-        """.trimIndent()
-
-        private const val NO_REMINDER_GUIDE =
-            "Klockan är just nu inte ansluten till telefonen, så du kan inte skapa eller visa påminnelser. " +
-                "Ber användaren om en påminnelse, säg kort att det fungerar när telefonen är i närheten."
 
         private fun schema(properties: Map<String, Any>, required: List<String>) = BetaTool.InputSchema.builder()
             .properties(
