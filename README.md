@@ -1,0 +1,42 @@
+# J.A.R.V.I.S
+
+A personal AI assistant for the Samsung Galaxy Watch Ultra, with a companion app on a Galaxy S26 Ultra.
+
+- **wear/**: the watch app (Wear OS, Compose for Wear OS). Tap "Fråga", speak, and get a short Swedish answer on screen and read aloud.
+- **mobile/**: the phone app. Holds your Claude API key (encrypted with the Android Keystore), receives questions from the watch and asks Claude.
+- **core/**: shared Kotlin code: message format between watch and phone, and the Claude client.
+
+Plan and architecture: see the project doc "J.A.R.V.I.S watch assistant: architecture and plan".
+
+## Status
+
+| Phase | What | State |
+| --- | --- | --- |
+| 1 | Ask a question from the watch | Built, not yet tested on devices |
+| 2 | Reminders | Not started |
+| 3 | Conversation transcription synced to the phone | Not started |
+| 4 | Polish (tile, search, settings) | Not started |
+
+## How it works
+
+1. The watch uses its built-in speech recognition (Swedish, `sv-SE`) to turn your question into text.
+2. It sends the text to the phone over the Wearable Data Layer (`/jarvis/ask`).
+3. The phone calls the Claude API (`claude-opus-5-5`, low effort, short Swedish answers) and keeps the conversation for 5 minutes so follow-up questions work.
+4. The answer goes back to the watch (`/jarvis/answer`), is shown, and is read aloud with the watch's Swedish voice if installed.
+
+If Claude declines a question, the request falls back to another model automatically (server-side fallbacks).
+
+## Build and install (Windows)
+
+1. Install [Android Studio](https://developer.android.com/studio) and open this folder. Let Gradle sync; accept any suggested version updates.
+2. **Phone:** enable Developer options and USB or wireless debugging. Run the `mobile` configuration.
+3. **Watch:** Settings > About watch > Software > tap "Software version" 5 times to enable Developer options. Then Developer options > ADB debugging and Wireless debugging. Pair it from Android Studio (Device Manager > Pair devices using Wi-Fi). Run the `wear` configuration.
+4. Open J.A.R.V.I.S on the phone, paste your Claude API key from the [Claude Console](https://console.anthropic.com), and tap "Spara nyckel". Try "Testa en fråga".
+5. Open J.A.R.V.I.S on the watch and tap "Fråga".
+
+Both apps must be built from the same computer (same debug signing key) and share the application ID `se.jarvis.assistant`, or the watch cannot find the phone.
+
+## Requirements
+
+- JDK 17+, Android Gradle Plugin 9.5, Gradle 9.6 (wrapper included).
+- Phone: Android 12+. Watch: Wear OS 5+.
