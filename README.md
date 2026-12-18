@@ -50,6 +50,16 @@ If Claude declines a question, the request falls back to another model automatic
 
 Both apps must be built from the same computer (same debug signing key) and share the application ID `se.jarvis.assistant`, or the watch cannot find the phone.
 
+## Try it without the devices (emulators)
+
+1. In Android Studio, open **Device Manager** and create a **phone** (e.g. Pixel 9) with a system image that has **Google Play**.
+2. Create a **Wear OS** device: *Wear OS Large Round*, newest Wear OS image.
+3. Start both. In Device Manager, open the phone's menu > **Pair Wearable**, pick the watch and follow the steps (it installs the Wear OS app on the phone emulator).
+4. Run the `mobile` configuration on the phone emulator, enter your API key, then run `wear` on the watch emulator.
+5. Microphone: in each emulator open **Extended controls (…) > Microphone** and turn on **Virtual microphone uses host audio input**. Allow microphone access for Android Studio in Windows privacy settings.
+
+Works in emulators: asking questions, Claude's answers, reminders and their notifications. May not: Swedish speech recognition and the Swedish voice (emulator images often lack them; type a question on the phone instead), and battery use of the wake word.
+
 ## Requirements
 
 - JDK 17+, Android Gradle Plugin 9.5.3, Gradle 9.6 (wrapper included), compile SDK 37.2.
