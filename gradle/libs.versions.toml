@@ -1,15 +1,15 @@
-# Versions checked against release notes on 2026-12-18. Android Studio may offer newer ones on first sync.
+# Versions checked against Google Maven and Maven Central on 2026-12-18.
 [versions]
-agp = "9.5.0"
+agp = "9.5.3"
 kotlin = "2.5.0"
 anthropic = "3.24.0"
 coroutines = "1.11.0"
 serialization = "1.13.0"
-composeBom = "2026.11.00"
-activityCompose = "1.12.0"
+composeBom = "2026.12.00"
+activityCompose = "1.13.0"
 wearCompose = "1.7.2"
-playServicesWearable = "19.0.0"
-lifecycle = "2.10.0"
+playServicesWearable = "20.0.1"
+lifecycle = "2.11.1"
 junit = "4.13.2"
 
 [libraries]

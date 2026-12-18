@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "se.jarvis.mobile"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         // Must match the watch app's applicationId so the Data Layer connects them.

@@ -12,7 +12,7 @@ Plan and architecture: see the project doc "J.A.R.V.I.S watch assistant: archite
 
 | Phase | What | State |
 | --- | --- | --- |
-| 1 | Ask a question from the watch | Built, not yet tested on devices |
+| 1 | Ask a question from the watch | Builds; not yet tested on devices |
 | 2 | Reminders | Not started |
 | 3 | Conversation transcription synced to the phone | Not started |
 | 4 | Polish (tile, search, settings) | Not started |
@@ -38,5 +38,5 @@ Both apps must be built from the same computer (same debug signing key) and shar
 
 ## Requirements
 
-- JDK 17+, Android Gradle Plugin 9.5, Gradle 9.6 (wrapper included).
+- JDK 17+, Android Gradle Plugin 9.5.3, Gradle 9.6 (wrapper included), compile SDK 37.2.
 - Phone: Android 12+. Watch: Wear OS 5+.

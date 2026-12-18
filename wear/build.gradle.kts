@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "se.jarvis.wear"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         // Must match the phone app's applicationId so the Data Layer connects them.
