@@ -15,6 +15,7 @@ Plan and architecture: see the project doc "J.A.R.V.I.S watch assistant: archite
 | 1 | Ask a question from the watch | Builds; not yet tested on devices |
 | 2 | Reminders: say "påminn mig…", alert on phone and watch, list on both | Builds; not yet tested on devices |
 | 3 | Conversation transcription synced to the phone | Not started |
+| Wake word | Say "Okay Jarvis" instead of tapping | Builds; matches openWakeWord's reference output; not yet tested on devices |
 | 4 | Polish (tile, search, settings) | Not started |
 
 ## Screenshots
@@ -34,6 +35,8 @@ Rendered from the real UI code with Robolectric (`./gradlew :wear:testDebugUnitT
 4. The answer goes back to the watch (`/jarvis/answer`), is shown, and is read aloud with the watch's Swedish voice if installed.
 
 **Reminders:** say for example "påminn mig i morgon kl. 9 att ringa tandläkaren". Claude calls a `create_reminder` tool, the phone stores it and sets an exact alarm, and the notification (with a "Klar" button) is mirrored to the watch. Claude can also list and cancel reminders. The watch's "Påminnelser" screen shows upcoming ones, synced from the phone.
+
+**Wake word:** turn on "Okay Jarvis" on the watch's home screen. A microphone foreground service runs openWakeWord's models on the watch (LiteRT, ~3.7 MB of models in `wear/src/main/assets/wakeword/`). When it hears the phrase, the watch buzzes, listens for your question, asks the phone, reads the answer aloud and shows it as a notification, then listens again. Android only lets it start while the app is open, so after restarting the watch open J.A.R.V.I.S once. It uses the "hey jarvis" model, which in tests with synthetic voices fires just as strongly on "okay jarvis"; real voices and accents still need testing. Adjust `WakeWordService.THRESHOLD` if it triggers by mistake or misses you. The model is CC BY-NC-SA 4.0 (personal use only).
 
 If Claude declines a question, the request falls back to another model automatically (server-side fallbacks).
 

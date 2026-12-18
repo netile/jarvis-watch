@@ -16,6 +16,7 @@ import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import se.jarvis.core.Reminder
 import java.time.Instant
@@ -31,7 +32,13 @@ fun WatchTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun AskScreen(state: AskState, onAsk: () -> Unit, onShowReminders: () -> Unit) {
+fun AskScreen(
+    state: AskState,
+    onAsk: () -> Unit,
+    onShowReminders: () -> Unit,
+    wakeWordOn: Boolean = false,
+    onWakeWordChange: (Boolean) -> Unit = {},
+) {
     val listState = rememberTransformingLazyColumnState()
     ScreenScaffold(scrollState = listState) { contentPadding ->
         TransformingLazyColumn(state = listState, contentPadding = contentPadding) {
@@ -39,6 +46,15 @@ fun AskScreen(state: AskState, onAsk: () -> Unit, onShowReminders: () -> Unit) {
                 AskState.Idle -> {
                     item { ListHeader { Text("J.A.R.V.I.S") } }
                     item { Button(onClick = onAsk, modifier = Modifier.fillMaxWidth()) { Text("Fråga") } }
+                    item {
+                        SwitchButton(
+                            checked = wakeWordOn,
+                            onCheckedChange = onWakeWordChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("\"Okay Jarvis\"") },
+                            secondaryLabel = { Text(if (wakeWordOn) "Lyssnar" else "Av") },
+                        )
+                    }
                     item {
                         FilledTonalButton(onClick = onShowReminders, modifier = Modifier.fillMaxWidth()) {
                             Text("Påminnelser")

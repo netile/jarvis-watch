@@ -26,6 +26,9 @@ android {
 
     buildFeatures { compose = true }
 
+    // The wake word models are loaded straight from the APK.
+    androidResources { noCompress += "tflite" }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -44,7 +47,9 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.litert)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)

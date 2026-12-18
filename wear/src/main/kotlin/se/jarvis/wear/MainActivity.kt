@@ -1,6 +1,8 @@
 package se.jarvis.wear
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -10,6 +12,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +35,32 @@ private fun WatchApp(viewModel: AskViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     var showReminders by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    var wakeWordOn by remember { mutableStateOf(WakeWordSettings.isEnabled(context)) }
+
+    fun setWakeWord(on: Boolean) {
+        wakeWordOn = on
+        WakeWordSettings.setEnabled(context, on)
+        if (on) WakeWordService.start(context) else WakeWordService.stop(context)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        setWakeWord(granted[Manifest.permission.RECORD_AUDIO] == true)
+    }
+    val onWakeWordChange: (Boolean) -> Unit = { on ->
+        if (on && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+        } else {
+            setWakeWord(on)
+        }
+    }
+
+    // The service may only start while the app is open: resume it here if it was switched on.
+    LaunchedEffect(Unit) {
+        if (wakeWordOn && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            WakeWordService.start(context)
+        }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -53,7 +85,13 @@ private fun WatchApp(viewModel: AskViewModel = viewModel()) {
         if (showReminders) {
             RemindersScreen(reminders = reminders)
         } else {
-            AskScreen(state = state, onAsk = startListening, onShowReminders = { showReminders = true })
+            AskScreen(
+                state = state,
+                onAsk = startListening,
+                onShowReminders = { showReminders = true },
+                wakeWordOn = wakeWordOn,
+                onWakeWordChange = onWakeWordChange,
+            )
         }
     }
 }

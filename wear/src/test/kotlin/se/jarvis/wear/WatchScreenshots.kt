@@ -26,7 +26,7 @@ class WatchScreenshots {
         compose.onRoot().captureRoboImage("screenshots/watch-$name.png")
     }
 
-    @Test fun home() = shoot("1-home") { AskScreen(AskState.Idle, onAsk = {}, onShowReminders = {}) }
+    @Test fun home() = shoot("1-home") { AskScreen(AskState.Idle, onAsk = {}, onShowReminders = {}, wakeWordOn = true) }
 
     @Test fun thinking() = shoot("2-thinking") { AskScreen(AskState.Thinking("Hur långt är det till månen?"), onAsk = {}, onShowReminders = {}) }
 
