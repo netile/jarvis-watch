@@ -1,4 +1,4 @@
-package se.jarvis.core
+package se.jarvis.mobile
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient

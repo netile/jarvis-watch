@@ -4,7 +4,7 @@ A personal AI assistant for the Samsung Galaxy Watch Ultra, with a companion app
 
 - **wear/**: the watch app (Wear OS, Compose for Wear OS). Tap "Fråga", speak, and get a short Swedish answer on screen and read aloud.
 - **mobile/**: the phone app. Holds your Claude API key (encrypted with the Android Keystore), receives questions from the watch and asks Claude.
-- **core/**: shared Kotlin code: message format between watch and phone, and the Claude client.
+- **core/**: message format shared by the watch and phone. The Claude client lives in `mobile/` so the watch app stays small.
 
 Plan and architecture: see the project doc "J.A.R.V.I.S watch assistant: architecture and plan".
 

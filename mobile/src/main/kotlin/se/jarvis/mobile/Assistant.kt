@@ -1,7 +1,6 @@
 package se.jarvis.mobile
 
 import android.content.Context
-import se.jarvis.core.ClaudeAssistant
 
 /** One shared assistant for the app and the watch listener, so follow-up questions keep context. */
 object Assistant {
