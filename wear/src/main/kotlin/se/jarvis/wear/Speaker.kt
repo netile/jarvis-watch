@@ -3,7 +3,8 @@ package se.jarvis.wear
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -51,7 +52,7 @@ class Speaker(context: Context) {
                 finish(utteranceId)
             }
         })
-        Log.i(TAG, "Text-to-speech ready, voice ${tts.voice?.locale}")
+        Log.i(TAG, "Text-to-speech ready: engine ${tts.defaultEngine}, engines ${tts.engines.map { it.name }}, voice ${tts.voice?.name}, voices ${runCatching { tts.voices?.size }.getOrNull()}")
         ready = true
         pending?.let { (text, done) -> pending = null; speak(text, done) }
     }
@@ -76,29 +77,43 @@ class Speaker(context: Context) {
     }
 
     /**
-     * Plays a recorded clip (such as "Ja sir?"), then calls [onDone] on the main thread.
-     * A recording always sounds the same and does not depend on the watch having a Swedish voice.
+     * Plays a recorded clip (raw 16-bit mono PCM at 22.05 kHz, such as "Ja sir?"), then calls
+     * [onDone] on the main thread. The clip is played straight to the speaker with AudioTrack,
+     * so it needs neither a decoder nor a text-to-speech voice on the watch.
      */
     fun play(resId: Int, onDone: () -> Unit) {
         val audio = appContext.getSystemService(AudioManager::class.java)
-        val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        Log.i(TAG, "Playing clip, media volume $volume/${audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}")
-        var called = false
-        val finishOnce = { if (!called) { called = true; onDone() } }
-        val player = MediaPlayer.create(appContext, resId, VOICE, audio.generateAudioSessionId())
-        if (player == null) {
-            Log.w(TAG, "Could not play clip")
-            main.post(finishOnce)
-            return
-        }
-        player.setOnCompletionListener { it.release(); main.post(finishOnce) }
-        player.setOnErrorListener { mp, what, extra ->
-            Log.w(TAG, "Clip failed: $what/$extra")
-            mp.release()
-            main.post(finishOnce)
-            true
-        }
-        player.start()
+        Log.i(TAG, "Playing clip, media volume ${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}")
+        Thread {
+            try {
+                val pcm = appContext.resources.openRawResource(resId).use { it.readBytes() }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(VOICE)
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(CLIP_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .build(),
+                    )
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(pcm.size)
+                    .build()
+                try {
+                    track.write(pcm, 0, pcm.size)
+                    track.play()
+                    // Wait for the clip to finish: samples / rate, plus a little slack.
+                    Thread.sleep(pcm.size / 2 * 1000L / CLIP_RATE + 150)
+                    track.stop()
+                } finally {
+                    track.release()
+                }
+                Log.i(TAG, "Clip played")
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not play clip", e)
+            }
+            main.post(onDone)
+        }.start()
     }
 
     fun stop() {
@@ -115,6 +130,7 @@ class Speaker(context: Context) {
 
     private companion object {
         const val TAG = "JarvisWakeWord"
+        const val CLIP_RATE = 22_050
         val VOICE: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
