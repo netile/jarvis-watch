@@ -1,6 +1,9 @@
 package se.jarvis.wear
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -13,6 +16,7 @@ import java.util.Locale
  * default voice, so the user always hears something.
  */
 class Speaker(context: Context) {
+    private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var ready = false
     private var pending: Pair<String, () -> Unit>? = null
@@ -33,6 +37,7 @@ class Speaker(context: Context) {
             Log.w(TAG, "No Swedish voice ($swedish); using the default voice")
             tts.setLanguage(Locale.getDefault())
         }
+        tts.setAudioAttributes(VOICE)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {
                 Log.i(TAG, "Speaking")
@@ -70,6 +75,32 @@ class Speaker(context: Context) {
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) finish(id)
     }
 
+    /**
+     * Plays a recorded clip (such as "Ja sir?"), then calls [onDone] on the main thread.
+     * A recording always sounds the same and does not depend on the watch having a Swedish voice.
+     */
+    fun play(resId: Int, onDone: () -> Unit) {
+        val audio = appContext.getSystemService(AudioManager::class.java)
+        val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        Log.i(TAG, "Playing clip, media volume $volume/${audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}")
+        var called = false
+        val finishOnce = { if (!called) { called = true; onDone() } }
+        val player = MediaPlayer.create(appContext, resId, VOICE, audio.generateAudioSessionId())
+        if (player == null) {
+            Log.w(TAG, "Could not play clip")
+            main.post(finishOnce)
+            return
+        }
+        player.setOnCompletionListener { it.release(); main.post(finishOnce) }
+        player.setOnErrorListener { mp, what, extra ->
+            Log.w(TAG, "Clip failed: $what/$extra")
+            mp.release()
+            main.post(finishOnce)
+            true
+        }
+        player.start()
+    }
+
     fun stop() {
         tts.stop()
         val waiting = callbacks.values.toList()
@@ -84,5 +115,9 @@ class Speaker(context: Context) {
 
     private companion object {
         const val TAG = "JarvisWakeWord"
+        val VOICE: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
     }
 }

@@ -173,7 +173,7 @@ class WakeWordService : Service() {
         openApp()
         // Answer like the real Jarvis, then listen. Listening starts only after speaking,
         // so the watch does not hear itself.
-        speaker.speak("Ja sir?") { listenForQuestion() }
+        speaker.play(R.raw.ja_sir) { listenForQuestion() }
     }
 
     /** Brings the app to the screen. Android may block this while the app is in the background. */

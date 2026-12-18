@@ -36,6 +36,7 @@ android {
             all { test ->
                 test.systemProperty("roborazzi.test.record", (project.findProperty("roborazzi.record") ?: "false").toString())
                 test.systemProperty("roborazzi.output.dir", project.file("screenshots").absolutePath)
+                test.systemProperty("frames", (project.findProperty("frames") ?: "false").toString())
             }
         }
     }

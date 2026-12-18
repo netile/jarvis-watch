@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.cos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -189,42 +194,98 @@ private fun HomeScreen(
     }
 }
 
-/** "Ja sir?" over a blue voice waveform that moves with the microphone level. */
+/**
+ * "Ja sir?" in the middle of a HUD: a ring of light bars that pulse with your voice, rotating
+ * tick rings, and a twin waveform through the centre.
+ */
 @Composable
 private fun ListeningScreen(level: Float) {
-    val smooth by animateFloatAsState(level.coerceIn(0f, 1f), animationSpec = tween(120), label = "level")
-    val time = rememberInfiniteTransition(label = "wave")
-    val phase by time.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "phase")
-    Column(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    val smooth by animateFloatAsState(level.coerceIn(0f, 1f), animationSpec = tween(90), label = "level")
+    // Seconds since the screen opened (an infinite transition, so tests can still wait for idle).
+    val t by rememberInfiniteTransition(label = "hud").animateFloat(
+        0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing)), label = "time",
+    )
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) { drawVoiceHud(t, 0.2f + 0.8f * smooth) }
         Text(
             "Ja sir?",
             color = Color.White,
-            fontSize = 22.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
-            style = TextStyle(letterSpacing = 1.sp, shadow = glow(radius = 20f)),
+            style = TextStyle(letterSpacing = 1.sp, shadow = glow(radius = 16f)),
+            modifier = Modifier.padding(bottom = 54.dp),
         )
-        Canvas(modifier = Modifier.padding(top = 14.dp).size(width = 170.dp, height = 80.dp)) {
-            val bars = 23
-            val gap = size.width / bars
-            val barWidth = gap * 0.5f
-            val mid = size.height / 2
-            val loud = 0.25f + 0.75f * smooth
-            for (i in 0 until bars) {
-                // Tallest in the middle, tapering to the edges, like a voice memo.
-                val center = 1f - abs(i - bars / 2f) / (bars / 2f)
-                val wave = 0.35f + 0.65f * abs(sin(phase + i * 0.55f) * sin(phase * 0.7f + i * 0.21f))
-                val h = (size.height * 0.92f * loud * wave * (0.3f + 0.7f * center)).coerceAtLeast(4f)
-                val x = i * gap + (gap - barWidth) / 2
-                val brush = Brush.verticalGradient(listOf(Hud.cyan, Hud.blue, Hud.cyan), startY = mid - h / 2, endY = mid + h / 2)
-                // Soft glow behind each bar, then the bar.
-                drawRoundRect(Hud.blue.copy(alpha = 0.25f), Offset(x - barWidth * 0.6f, mid - h / 2 - 3), Size(barWidth * 2.2f, h + 6), CornerRadius(barWidth))
-                drawRoundRect(brush, Offset(x, mid - h / 2), Size(barWidth, h), CornerRadius(barWidth / 2))
-            }
+    }
+}
+
+private fun DrawScope.drawVoiceHud(t: Float, loud: Float) {
+    val c = center
+    val r = size.minDimension / 2
+
+    // Soft blue light from the centre that swells when you speak.
+    drawCircle(
+        Brush.radialGradient(listOf(Hud.blue.copy(alpha = 0.10f + 0.25f * loud), Color.Transparent), center = c, radius = r * 0.8f),
+        radius = r * 0.8f,
+    )
+
+    // Outer tick ring, slowly turning. Every fifth tick is longer.
+    rotate(t * 8f) {
+        for (i in 0 until 120) {
+            val a = i * 3f * (PI / 180).toFloat()
+            val long = i % 5 == 0
+            val r1 = r * 0.96f
+            val r2 = r * (if (long) 0.90f else 0.93f)
+            drawLine(
+                Hud.cyan.copy(alpha = if (long) 0.7f else 0.3f),
+                Offset(c.x + r1 * cos(a), c.y + r1 * sin(a)),
+                Offset(c.x + r2 * cos(a), c.y + r2 * sin(a)),
+                strokeWidth = if (long) 2f else 1.2f,
+            )
         }
+    }
+
+    // Three broken arcs turning the other way.
+    rotate(-t * 25f) {
+        val inset = r * 0.15f
+        for (k in 0 until 3) {
+            drawArc(
+                Hud.blue.copy(alpha = 0.8f), startAngle = k * 120f, sweepAngle = 70f, useCenter = false,
+                topLeft = Offset(inset, inset), size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                style = Stroke(3f, cap = StrokeCap.Round),
+            )
+        }
+    }
+
+    // A ring of bars around the centre, like a radial spectrum of your voice.
+    val bars = 72
+    val inner = r * 0.46f
+    for (i in 0 until bars) {
+        val a = (i.toFloat() / bars) * 2 * PI.toFloat() - PI.toFloat() / 2
+        val n = 0.5f + 0.5f * sin(t * 7.1f + i * 0.9f) * sin(t * 3.3f + i * 0.37f) +
+            0.25f * sin(t * 11f + i * 2.3f)
+        val len = r * (0.03f + 0.26f * loud * n.coerceIn(0.05f, 1f))
+        val start = Offset(c.x + inner * cos(a), c.y + inner * sin(a))
+        val end = Offset(c.x + (inner + len) * cos(a), c.y + (inner + len) * sin(a))
+        val color = lerp(Hud.blue, Hud.cyan, n.coerceIn(0f, 1f))
+        drawLine(color.copy(alpha = 0.25f), start, end, strokeWidth = 7f, cap = StrokeCap.Round)
+        drawLine(color, start, end, strokeWidth = 2.6f, cap = StrokeCap.Round)
+    }
+    drawCircle(Hud.cyan.copy(alpha = 0.5f), radius = inner - 4f, center = c, style = Stroke(1.5f))
+
+    // Twin waveform through the middle, below the text.
+    val width = inner * 1.6f
+    val y0 = c.y + r * 0.12f
+    listOf(Hud.blue to 1.3f, Hud.cyan to 1f).forEachIndexed { layer, (col, speed) ->
+        val path = Path()
+        val steps = 60
+        for (j in 0..steps) {
+            val x = c.x - width / 2 + width * j / steps
+            val edge = sin(PI.toFloat() * j / steps) // Quiet at the ends, loud in the middle.
+            val y = y0 + edge * r * 0.12f * loud * sin(t * 6f * speed + j * 0.35f + layer * 1.7f)
+            if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, col.copy(alpha = 0.25f), style = Stroke(8f, cap = StrokeCap.Round))
+        drawPath(path, col, style = Stroke(2.2f, cap = StrokeCap.Round))
     }
 }
 

@@ -43,6 +43,20 @@ class WatchScreenshots {
         compose.onRoot().captureRoboImage("screenshots/watch-1b-options.png")
     }
 
+    /** Frames of the listening animation, for a preview GIF. Run with -Pframes=true. */
+    @Test fun listeningFrames() {
+        if (System.getProperty("frames") != "true") return
+        compose.mainClock.autoAdvance = false
+        val level = androidx.compose.runtime.mutableFloatStateOf(0f)
+        compose.setContent { WatchTheme { AskScreen(AskState.Listening, onAsk = {}, onShowReminders = {}, level = level.floatValue) } }
+        repeat(36) { i ->
+            // Pretend someone speaks: two bursts of loudness.
+            level.floatValue = (kotlin.math.sin(i / 36.0 * 2 * Math.PI * 2).let { it * it }).toFloat()
+            compose.mainClock.advanceTimeBy(66)
+            compose.onRoot().captureRoboImage("build/frames/listening-%02d.png".format(i))
+        }
+    }
+
     @Test fun thinking() = shoot("2b-thinking") { AskScreen(AskState.Thinking("Hur långt är det till månen?"), onAsk = {}, onShowReminders = {}) }
 
     @Test fun answer() = shoot("3-answer") {
