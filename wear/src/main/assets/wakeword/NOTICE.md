@@ -10,6 +10,5 @@ loads it and a 1-sample input cannot be prepared. Scores are identical to the or
 
 J.A.R.V.I.S uses them for personal, non-commercial use.
 
-"Ja sir?" (res/raw/ja_sir.ogg) was generated with Piper TTS using the British English voice
-en_GB-semaine-medium, speaker "obadiah" (SEMAINE database, CC BY-NC-SA 4.0, personal use only), pitched down
-slightly with light reverb.
+"Ja sir?" (res/raw/ja_sir.pcm) was generated with Piper TTS using the British English voice
+en_GB-alan-medium (Mycroft AI, all rights reserved; fine for this private personal app, do not publish or sell), slowed down and pitched down slightly.
