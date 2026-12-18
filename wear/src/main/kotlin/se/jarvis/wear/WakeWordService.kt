@@ -25,6 +25,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,19 +86,47 @@ class WakeWordService : Service() {
     @SuppressLint("MissingPermission") // Checked in onStartCommand.
     private fun startWakeWordLoop() {
         listenJob = scope.launch {
-            val detected = withContext(Dispatchers.Default) { listenForWakeWord() }
+            val detected = try {
+                withContext(Dispatchers.Default) { listenForWakeWord() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Never let the wake word take the app down: switch it off and say so.
+                Log.e(TAG, "Wake word could not run", e)
+                giveUp()
+                return@launch
+            }
             if (detected) onWakeWord()
         }
+    }
+
+    private fun giveUp() {
+        WakeWordSettings.setEnabled(this, false)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            getSystemService(NotificationManager::class.java).notify(
+                ANSWER_ID,
+                NotificationCompat.Builder(this, ANSWER_CHANNEL)
+                    .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                    .setContentTitle("J.A.R.V.I.S")
+                    .setContentText("\"Okay Jarvis\" kunde inte starta och har stängts av.")
+                    .build(),
+            )
+        }
+        stopSelf()
     }
 
     /** Blocks until the wake word is heard (true) or the job is cancelled (false). */
     @SuppressLint("MissingPermission")
     private suspend fun listenForWakeWord(): Boolean = withContext(Dispatchers.Default) {
-        val models = listOf(
-            LiteRtModel(this@WakeWordService, "wakeword/melspectrogram.tflite", outputSize = 8 * WakeWordPipeline.MEL_BINS),
-            LiteRtModel(this@WakeWordService, "wakeword/embedding_model.tflite", outputSize = WakeWordPipeline.EMBEDDING_DIM),
-            LiteRtModel(this@WakeWordService, "wakeword/hey_jarvis_v0.1.tflite", outputSize = 1),
-        )
+        val models = mutableListOf<LiteRtModel>()
+        try {
+            models += LiteRtModel(this@WakeWordService, "wakeword/melspectrogram.tflite", outputSize = 8 * WakeWordPipeline.MEL_BINS)
+            models += LiteRtModel(this@WakeWordService, "wakeword/embedding_model.tflite", outputSize = WakeWordPipeline.EMBEDDING_DIM)
+            models += LiteRtModel(this@WakeWordService, "wakeword/hey_jarvis_v0.1.tflite", outputSize = 1)
+        } catch (e: Throwable) {
+            models.forEach { it.close() }
+            throw e
+        }
         val pipeline = WakeWordPipeline(models[0], models[1], models[2])
         val minBuffer = AudioRecord.getMinBufferSize(
             WakeWordPipeline.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -122,11 +151,8 @@ class WakeWordService : Service() {
                 if (pipeline.process(chunk) >= THRESHOLD) return@withContext true
             }
             false
-        } catch (e: Exception) {
-            Log.w(TAG, "Wake word listening stopped", e)
-            false
         } finally {
-            record.stop()
+            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
             record.release()
             models.forEach { it.close() }
         }
