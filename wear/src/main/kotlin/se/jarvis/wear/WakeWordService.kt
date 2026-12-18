@@ -85,6 +85,8 @@ class WakeWordService : Service() {
 
     @SuppressLint("MissingPermission") // Checked in onStartCommand.
     private fun startWakeWordLoop() {
+        // Only ever one listening loop, or two detections race for the microphone.
+        listenJob?.cancel()
         listenJob = scope.launch {
             val detected = try {
                 withContext(Dispatchers.Default) { listenForWakeWord() }
@@ -160,6 +162,7 @@ class WakeWordService : Service() {
 
     private fun onWakeWord() {
         speaker.stop()
+        Log.i(TAG, "Wake word heard")
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
         updateOngoing("Jag lyssnar…")
         listenForQuestion()
@@ -188,7 +191,7 @@ class WakeWordService : Service() {
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 val question = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                Log.i(TAG, "Heard question: ${question?.length ?: 0} characters")
+                Log.i(TAG, "Heard question: \"$question\"")
                 if (question.isNullOrBlank()) fail("Jag hörde ingen fråga.") else answer(question)
             }
 
@@ -210,7 +213,9 @@ class WakeWordService : Service() {
                 updateOngoing("Jag lyssnar…")
             }
 
-            override fun onBeginningOfSpeech() {}
+            override fun onBeginningOfSpeech() {
+                Log.i(TAG, "Speech started")
+            }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
@@ -227,9 +232,10 @@ class WakeWordService : Service() {
 
     /** Tells the user what went wrong, out loud and as a notification, then listens for the wake word again. */
     private fun fail(message: String) {
+        Log.i(TAG, "Telling the user: $message")
+        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 60, 80, 60), -1))
         showAnswer("J.A.R.V.I.S", message)
-        speaker.speak(message)
-        backToWakeWord()
+        speaker.speak(message) { backToWakeWord() }
     }
 
     private fun answer(question: String) {
@@ -237,8 +243,8 @@ class WakeWordService : Service() {
         scope.launch {
             val response = phone.ask(question)
             showAnswer(question, response.text)
-            speaker.speak(response.text)
-            backToWakeWord()
+            // Listen again only after the answer is spoken, so the watch does not hear itself.
+            speaker.speak(response.text) { backToWakeWord() }
         }
     }
 
@@ -248,7 +254,10 @@ class WakeWordService : Service() {
     }
 
     private fun showAnswer(question: String, answer: String) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Notifications not allowed; cannot show: $answer")
+            return
+        }
         val notification = NotificationCompat.Builder(this, ANSWER_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(question)
