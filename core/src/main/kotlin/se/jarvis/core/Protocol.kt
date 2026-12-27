@@ -9,6 +9,10 @@ object Paths {
     const val ANSWER = "/jarvis/answer"
     const val RESET = "/jarvis/reset"
 
+    /** An [AskRequest] whose text is the draft's id. Answered on [ANSWER]. */
+    const val SEND_EMAIL = "/jarvis/email/send"
+    const val CANCEL_EMAIL = "/jarvis/email/cancel"
+
     /** Declared in mobile/src/main/res/values/wear.xml. */
     const val PHONE_CAPABILITY = "jarvis_phone"
 }
@@ -25,6 +29,8 @@ data class AskResponse(
     val id: String,
     val text: String,
     val error: Boolean = false,
+    /** An email waiting for the user's yes, shown with "Skicka" and "Avbryt". */
+    val draft: EmailDraft? = null,
 )
 
 object Wire {

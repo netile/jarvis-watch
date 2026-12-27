@@ -5,7 +5,6 @@ import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
-import se.jarvis.core.AskResponse
 import se.jarvis.core.Paths
 import se.jarvis.core.Wire
 
@@ -14,7 +13,7 @@ class PhoneListenerService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
-            Paths.ASK -> answer(event)
+            Paths.ASK, Paths.SEND_EMAIL, Paths.CANCEL_EMAIL -> answer(event)
             Paths.RESET -> Assistant.get(this)?.reset()
         }
     }
@@ -24,11 +23,10 @@ class PhoneListenerService : WearableListenerService() {
             Log.w(TAG, "Bad request from watch", it)
             return
         }
-        val assistant = Assistant.get(this)
-        val response = if (assistant == null) {
-            AskResponse(request.id, "Lägg in din API-nyckel i J.A.R.V.I.S-appen på telefonen.", error = true)
-        } else {
-            AskResponse(request.id, assistant.ask(request.text))
+        val response = when (event.path) {
+            Paths.SEND_EMAIL -> PhoneEmail.desk(this).answerPress(request.text, send = true, requestId = request.id)
+            Paths.CANCEL_EMAIL -> PhoneEmail.desk(this).answerPress(request.text, send = false, requestId = request.id)
+            else -> Assistant.answer(this, request.id, request.text)
         }
         runCatching {
             Tasks.await(Wearable.getMessageClient(this).sendMessage(event.sourceNodeId, Paths.ANSWER, Wire.encode(response)))

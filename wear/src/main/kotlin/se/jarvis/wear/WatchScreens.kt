@@ -53,6 +53,7 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
+import se.jarvis.core.EmailDraft
 import se.jarvis.core.Reminder
 import java.time.Instant
 import java.time.ZoneId
@@ -151,12 +152,18 @@ fun AskScreen(
     wakeWordOn: Boolean = false,
     onWakeWordChange: (Boolean) -> Unit = {},
     level: Float = 0f,
+    onAnswerDraft: (EmailDraft, send: Boolean) -> Unit = { _, _ -> },
 ) {
     when (state) {
         AskState.Listening -> ListeningScreen(level)
         is AskState.Thinking -> ThinkingScreen(state.question)
         AskState.Idle -> HomeScreen(onAsk, onShowReminders, wakeWordOn, onWakeWordChange)
-        is AskState.Answered -> AnswerScreen(state, onAsk, onShowReminders)
+        is AskState.Answered ->
+            if (state.draft != null) {
+                DraftScreen(state.draft, onSend = { onAnswerDraft(state.draft, true) }, onCancel = { onAnswerDraft(state.draft, false) }, onChange = onAsk)
+            } else {
+                AnswerScreen(state, onAsk, onShowReminders)
+            }
     }
 }
 
@@ -353,6 +360,34 @@ private fun AnswerScreen(state: AskState.Answered, onAsk: () -> Unit, onShowRemi
             }
             item { HudButton("Fråga igen", onAsk, primary = true) }
             item { HudButton("Påminnelser", onShowReminders) }
+        }
+    }
+}
+
+/** An email waiting for a yes. The address is spelled out, since speech recognition often mishears it. */
+@Composable
+private fun DraftScreen(draft: EmailDraft, onSend: () -> Unit, onCancel: () -> Unit, onChange: () -> Unit) {
+    val listState = rememberTransformingLazyColumnState()
+    ScreenScaffold(scrollState = listState) { contentPadding ->
+        TransformingLazyColumn(state = listState, contentPadding = contentPadding) {
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("MEJL TILL", color = Hud.dim, fontSize = 11.sp, style = TextStyle(letterSpacing = 2.sp))
+                    if (draft.name.isNotEmpty()) {
+                        Text(draft.name, color = Hud.cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, style = TextStyle(shadow = glow(radius = 10f)))
+                    }
+                    Text(draft.to, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+                }
+            }
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    if (draft.subject.isNotEmpty()) Text(draft.subject, color = Hud.cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(draft.body, color = Color.White, fontSize = 14.sp)
+                }
+            }
+            item { HudButton("Skicka", onSend, primary = true) }
+            item { HudButton("Ändra", onChange) }
+            item { HudButton("Avbryt", onCancel) }
         }
     }
 }

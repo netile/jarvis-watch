@@ -9,13 +9,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import se.jarvis.core.EmailDraft
 import se.jarvis.core.Reminder
 
 sealed interface AskState {
     data object Idle : AskState
     data object Listening : AskState
     data class Thinking(val question: String) : AskState
-    data class Answered(val question: String, val answer: String, val error: Boolean) : AskState
+    data class Answered(val question: String, val answer: String, val error: Boolean, val draft: EmailDraft? = null) : AskState
 }
 
 /**
@@ -49,8 +50,19 @@ class AskViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = AskState.Thinking(question)
         viewModelScope.launch {
             val response = answerer.ask(question)
-            _state.value = AskState.Answered(question, response.text, response.error)
+            _state.value = AskState.Answered(question, response.text, response.error, response.draft)
             if (speakAnswers) speaker.speak(response.text)
+        }
+    }
+
+    /** "Skicka" or "Avbryt" on a draft. The result is only shown, since the user is looking at the screen. */
+    fun answerDraft(draft: EmailDraft, send: Boolean) {
+        speaker.stop()
+        val label = "Mejl till ${draft.name.ifEmpty { draft.to }}"
+        _state.value = AskState.Thinking(if (send) "Skickar mejlet" else "Avbryter")
+        viewModelScope.launch {
+            val response = answerer.answerDraft(draft.id, send)
+            _state.value = AskState.Answered(label, response.text, response.error)
         }
     }
 

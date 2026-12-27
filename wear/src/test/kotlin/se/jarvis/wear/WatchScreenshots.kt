@@ -2,14 +2,18 @@ package se.jarvis.wear
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import se.jarvis.core.EmailDraft
 import se.jarvis.core.Reminder
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -69,6 +73,25 @@ class WatchScreenshots {
             onAsk = {},
             onShowReminders = {},
         )
+    }
+
+    private val draft = AskState.Answered(
+        question = "Mejla Anna att vi ses klockan 18",
+        answer = "",
+        error = false,
+        draft = EmailDraft("1", "Anna", "anna@exempel.se", "Middag ikväll", "Hej Anna! Vi ses klockan 18."),
+    )
+
+    @Test fun emailDraft() = shoot("5-email") { AskScreen(draft, onAsk = {}, onShowReminders = {}) }
+
+    @Test fun emailDraftSend() {
+        val pressed = mutableListOf<Boolean>()
+        compose.setContent { WatchTheme { AskScreen(draft, onAsk = {}, onShowReminders = {}, onAnswerDraft = { _, send -> pressed += send }) } }
+        compose.onRoot().performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/watch-5b-email-send.png")
+        compose.onNodeWithText("SKICKA").performClick()
+        assertEquals(listOf(true), pressed)
     }
 
     @Test fun reminders() = shoot("4-reminders") {

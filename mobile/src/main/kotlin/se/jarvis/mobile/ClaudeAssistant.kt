@@ -1,6 +1,9 @@
 package se.jarvis.mobile
 
 import se.jarvis.core.AssistantPrompt
+import se.jarvis.core.ContactBook
+import se.jarvis.core.EmailDesk
+import se.jarvis.core.EmailTools
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
@@ -43,6 +46,8 @@ interface AssistantActions {
 class ClaudeAssistant(
     apiKey: String,
     private val actions: AssistantActions?,
+    private val desk: EmailDesk,
+    private val contacts: ContactBook,
     private val model: String = DEFAULT_MODEL,
     private val idleTimeout: Duration = Duration.ofMinutes(5),
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -62,6 +67,8 @@ class ClaudeAssistant(
         val now = clock.instant()
         if (Duration.between(lastAsked, now) > idleTimeout) history.clear()
         lastAsked = now
+        desk.beginTurn()
+        val sender = desk.senderAddress()
 
         // Work on a copy so a failed turn leaves no half-finished exchange in the history.
         val turn = history.toMutableList()
@@ -69,39 +76,42 @@ class ClaudeAssistant(
 
         repeat(MAX_TOOL_ROUNDS) {
             val response = try {
-                client.beta().messages().create(params(turn, now))
+                client.beta().messages().create(params(turn, now, sender))
             } catch (e: UnauthorizedException) {
-                return "API-nyckeln fungerar inte. Kontrollera att den är rätt inlagd."
+                return desk.afterFailure("API-nyckeln fungerar inte. Kontrollera att den är rätt inlagd.")
             } catch (e: PaymentRequiredException) {
-                return "Kontot saknar krediter. Fyll på i Claude Console."
+                return desk.afterFailure("Kontot saknar krediter. Fyll på i Claude Console.")
             } catch (e: RateLimitException) {
-                return "För många frågor just nu. Försök igen om en stund."
+                return desk.afterFailure("För många frågor just nu. Försök igen om en stund.")
             } catch (e: AnthropicServiceException) {
-                return "Claude svarade med ett fel (${e.statusCode()}). Försök igen."
+                return desk.afterFailure("Claude svarade med ett fel (${e.statusCode()}). Försök igen.")
             } catch (e: AnthropicIoException) {
-                return "Ingen anslutning till Claude. Kontrollera internetanslutningen."
+                return desk.afterFailure("Ingen anslutning till Claude. Kontrollera internetanslutningen.")
             }
 
             if (response.stopReason().orElse(null) == BetaStopReason.REFUSAL) {
-                return "Det kan jag tyvärr inte svara på."
+                return desk.afterFailure("Det kan jag tyvärr inte svara på.")
             }
 
             turn.add(response.toParam())
             val calls = response.content().mapNotNull { it.toolUse().orElse(null) }
-            if (calls.isEmpty() || response.stopReason().orElse(null) != BetaStopReason.TOOL_USE) {
+            if (calls.isNotEmpty() && response.stopReason().orElse(null) != BetaStopReason.TOOL_USE) {
+                return desk.afterFailure("Svaret blev för långt. Försök igen.")
+            }
+            if (calls.isEmpty()) {
                 history.clear()
                 history.addAll(turn)
                 return textOf(response).ifEmpty { "Klart." }
             }
             turn.add(BetaMessageParam.ofUserOfContentBlockParams(calls.map(::runTool)))
         }
-        return "Det tog för många steg. Försök formulera om."
+        return desk.afterFailure("Det tog för många steg. Försök formulera om.")
     }
 
-    private fun params(messages: List<BetaMessageParam>, now: Instant) = MessageCreateParams.builder()
+    private fun params(messages: List<BetaMessageParam>, now: Instant, sender: String?) = MessageCreateParams.builder()
         .model(model)
         .maxTokens(4000L)
-        .system(systemPrompt(now))
+        .system(systemPrompt(now, sender))
         .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.LOW).build())
         // If Claude Opus 5.5 declines, the API retries on a suitable model instead of failing.
         .fallbacksDefault()
@@ -112,6 +122,7 @@ class ClaudeAssistant(
                 addTool(LIST_REMINDERS)
                 addTool(CANCEL_REMINDER)
             }
+            if (sender != null) EMAIL_TOOLS.forEach { addTool(it) }
         }
         .messages(messages)
         .build()
@@ -121,6 +132,7 @@ class ClaudeAssistant(
         val actions = actions
         val (result, isError) = try {
             when {
+                EmailTools.handles(call.name()) -> EmailTools.run(call.name(), desk, contacts) { input[it] as? String } to false
                 actions == null -> "Påminnelser kräver telefonen." to true
                 else -> when (call.name()) {
                 "create_reminder" -> actions.createReminder(
@@ -145,8 +157,8 @@ class ClaudeAssistant(
     private fun textOf(message: BetaMessage): String =
         message.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("\n").trim()
 
-    private fun systemPrompt(now: Instant): String =
-        AssistantPrompt.build(now, clock.zone, withReminders = actions != null)
+    private fun systemPrompt(now: Instant, sender: String?): String =
+        AssistantPrompt.build(now, clock.zone, withReminders = actions != null, sender = sender)
 
     companion object {
         const val DEFAULT_MODEL = AssistantPrompt.MODEL
@@ -161,6 +173,15 @@ class ClaudeAssistant(
             .required(required)
             .putAdditionalProperty("additionalProperties", JsonValue.from(false))
             .build()
+
+        private val EMAIL_TOOLS: List<BetaTool> = EmailTools.specs.map { spec ->
+            BetaTool.builder()
+                .name(spec.name)
+                .description(spec.description)
+                .inputSchema(schema(spec.parameters.mapValues { mapOf("type" to "string", "description" to it.value) }, spec.parameters.keys.toList()))
+                .strict(true)
+                .build()
+        }
 
         private val CREATE_REMINDER: BetaTool = BetaTool.builder()
             .name("create_reminder")

@@ -275,7 +275,7 @@ class WakeWordService : Service() {
         scope.launch {
             val response = answerer.ask(question)
             Log.i(TAG, "Answer ready (error=${response.error}): ${response.text}")
-            AnswerBoard.state.value = AskState.Answered(question, response.text, response.error)
+            AnswerBoard.state.value = AskState.Answered(question, response.text, response.error, response.draft)
             showAnswer(question, response.text)
             // Listen again only after the answer is spoken, so the watch does not hear itself.
             speaker.speak(response.text) { backToWakeWord() }

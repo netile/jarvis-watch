@@ -24,11 +24,19 @@ class Answerer(context: Context) {
             )
         Log.i(TAG, "Phone not reachable; asking Claude from the watch")
         return try {
-            AskResponse("", withContext(Dispatchers.IO) { claude.ask(question) })
+            val text = withContext(Dispatchers.IO) { claude.ask(question) }
+            AskResponse("", text, draft = WatchEmail.desk(appContext).draftToShow())
         } catch (e: Exception) {
             Log.e(TAG, "Asking Claude failed", e)
             AskResponse("", "Kunde inte fråga Claude. Är klockan ansluten till wifi?", error = true)
         }
+    }
+
+    /** The user pressed "Skicka" ([send]) or "Avbryt" on a draft. Whoever wrote it, watch or phone, handles it. */
+    suspend fun answerDraft(id: String, send: Boolean): AskResponse {
+        val desk = WatchEmail.desk(appContext)
+        if (!desk.isPending(id)) return phone.answerDraft(id, send)
+        return withContext(Dispatchers.IO) { desk.answerPress(id, send) }
     }
 
     private companion object {
