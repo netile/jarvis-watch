@@ -28,11 +28,16 @@ class PhoneLink(context: Context) {
             .firstOrNull()
     }.getOrNull()
 
-    suspend fun ask(question: String): AskResponse {
+    suspend fun ask(question: String): AskResponse = request(Paths.ASK, question)
+
+    suspend fun answerDraft(id: String, send: Boolean): AskResponse =
+        request(if (send) Paths.SEND_EMAIL else Paths.CANCEL_EMAIL, id)
+
+    private suspend fun request(path: String, text: String): AskResponse {
         val phone = findPhone()
             ?: return AskResponse("", "Hittar inte telefonen. Är J.A.R.V.I.S installerad där och i närheten?", error = true)
 
-        val request = AskRequest(id = UUID.randomUUID().toString(), text = question)
+        val request = AskRequest(id = UUID.randomUUID().toString(), text = text)
         val reply = CompletableDeferred<AskResponse>()
         val listener = MessageClient.OnMessageReceivedListener { event ->
             if (event.path == Paths.ANSWER) {
@@ -45,9 +50,13 @@ class PhoneLink(context: Context) {
 
         messageClient.addListener(listener).await()
         return try {
-            messageClient.sendMessage(phone.id, Paths.ASK, Wire.encode(request)).await()
+            messageClient.sendMessage(phone.id, path, Wire.encode(request)).await()
             withTimeoutOrNull(TIMEOUT_MS) { reply.await() }
-                ?: AskResponse(request.id, "Inget svar från telefonen. Försök igen.", error = true)
+                ?: AskResponse(
+                    request.id,
+                    if (path == Paths.SEND_EMAIL) "Inget svar från telefonen. Kolla om mejlet kom iväg innan du skickar igen." else "Inget svar från telefonen. Försök igen.",
+                    error = true,
+                )
         } catch (e: Exception) {
             AskResponse(request.id, "Kunde inte nå telefonen. Försök igen.", error = true)
         } finally {

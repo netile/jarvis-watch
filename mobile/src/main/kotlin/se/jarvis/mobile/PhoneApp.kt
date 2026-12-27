@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import se.jarvis.core.AskResponse
+import se.jarvis.core.EmailDraft
 import se.jarvis.core.Reminder
 import java.time.Instant
 import java.time.ZoneId
@@ -44,13 +46,20 @@ fun PhoneApp(
     onSaveKey: (String) -> Unit,
     onClearKey: () -> Unit,
     onDeleteReminder: (Long) -> Unit,
-    ask: suspend (String) -> String,
+    ask: suspend (String) -> AskResponse,
     zone: ZoneId = ZoneId.systemDefault(),
+    answerDraft: suspend (id: String, send: Boolean) -> AskResponse = { _, _ -> AskResponse("", "") },
+    emailAddressInitially: String? = null,
+    onSaveEmail: SaveEmail = { _, _, _, _, _ -> null },
+    onClearEmail: () -> Unit = {},
+    hasContactsAccess: Boolean = false,
+    onAllowContacts: () -> Unit = {},
 ) {
     var hasKey by remember { mutableStateOf(hasKeyInitially) }
     var keyInput by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf<EmailDraft?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -108,6 +117,9 @@ fun PhoneApp(
                 }
 
                 HorizontalDivider()
+                EmailSettings(emailAddressInitially, onSaveEmail, onClearEmail, hasContactsAccess, onAllowContacts)
+
+                HorizontalDivider()
                 Text("Testa en fråga", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
                     value = question,
@@ -120,12 +132,24 @@ fun PhoneApp(
                     onClick = {
                         busy = true
                         scope.launch {
-                            answer = ask(question)
+                            val response = ask(question)
+                            answer = response.text
+                            draft = response.draft
                             busy = false
                         }
                     },
                 ) { Text(if (busy) "Tänker…" else "Fråga") }
                 if (answer.isNotEmpty()) Text(answer)
+                draft?.let { waiting ->
+                    DraftCard(waiting, enabled = !busy) { send ->
+                        busy = true
+                        scope.launch {
+                            answer = answerDraft(waiting.id, send).text
+                            draft = null
+                            busy = false
+                        }
+                    }
+                }
             }
         }
     }

@@ -96,6 +96,7 @@ private fun WatchApp(viewModel: AskViewModel = viewModel()) {
                 wakeWordOn = wakeWordOn,
                 onWakeWordChange = onWakeWordChange,
                 level = level,
+                onAnswerDraft = viewModel::answerDraft,
             )
         }
     }

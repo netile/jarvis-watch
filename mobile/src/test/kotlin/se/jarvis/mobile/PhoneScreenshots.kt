@@ -2,6 +2,8 @@ package se.jarvis.mobile
 
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -9,6 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import se.jarvis.core.AskResponse
 import se.jarvis.core.Reminder
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -33,10 +36,12 @@ class PhoneScreenshots {
                 onSaveKey = {},
                 onClearKey = {},
                 onDeleteReminder = {},
-                ask = { "" },
+                ask = { AskResponse("", "") },
                 zone = zone,
             )
         }
         compose.onNode(isRoot()).captureRoboImage("screenshots/phone-1-home.png")
+        compose.onNodeWithText("Tillåt kontakter").performScrollTo()
+        compose.onNode(isRoot()).captureRoboImage("screenshots/phone-2-email.png")
     }
 }
